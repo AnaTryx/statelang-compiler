@@ -143,3 +143,76 @@ class Parser:
         self.consume('SEMI')
         return {'tipo': 'transicion', 'origen': origen.value if origen else '?', 
                 'destino': destino.value if destino else '?', 'simbolo': simbolo.value if simbolo else '?'}
+
+# ==========================================
+# FASE 3: ANÁLISIS SEMÁNTICO[cite: 1, 2]
+# ==========================================
+class SemanticAnalyzer:
+    def __init__(self, ast):
+        self.ast = ast
+        self.errors = 0
+
+    def analyze(self):
+        for node in self.ast:
+            if node and node.get('tipo') == 'maquina':
+                self.analyze_maquina(node)
+
+    def analyze_maquina(self, maquina):
+        # Ámbito aislado de dominio para la máquina[cite: 1]
+        simbolos_estados = {}
+        transiciones = set()
+        iniciales_count = 0
+
+        # Primera Pasada: Recolección Sistemática de Vértices[cite: 1]
+        for item in maquina['items']:
+            if not item: continue
+            if item['tipo'] == 'estado':
+                estado_id = item['id']
+                if estado_id in simbolos_estados:
+                    print(f"Error semántico: estado '{estado_id}' redeclarado.")
+                    self.errors += 1
+                else:
+                    simbolos_estados[estado_id] = item['mod']
+                
+                # Regla 1 del Dominio: Singularidad del Estado Inicial[cite: 1]
+                if item['mod'] == 'inicial':
+                    iniciales_count += 1
+
+        if iniciales_count != 1:
+            print(f"Error semántico: la máquina tiene {iniciales_count} estados iniciales; debe haber exactamente uno.")
+            self.errors += 1
+
+        # Segunda Pasada: Validación de Arcos de Transición[cite: 1]
+        for item in maquina['items']:
+            if not item: continue
+            if item['tipo'] == 'transicion':
+                origen, destino, simbolo = item['origen'], item['destino'], item['simbolo']
+                
+                # Regla 2: Garantía de Existencia Referencial[cite: 1]
+                if origen not in simbolos_estados or destino not in simbolos_estados:
+                    print(f"Error semántico: estado no declarado en la transición {origen} -> {destino}.")
+                    self.errors += 1
+                
+                # Regla 3: Determinismo Operacional Estricto[cite: 1]
+                clave_transicion = (origen, simbolo)
+                if clave_transicion in transiciones:
+                    print(f"Error semántico: transición duplicada no determinista para el estado '{origen}' con el símbolo {simbolo}.")
+                    self.errors += 1
+                else:
+                    transiciones.add(clave_transicion)
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        with open(sys.argv[1], 'r') as f:
+            source = f.read()
+        print("--- Fase 1: Lexer ---")
+        lexer = Lexer(source)
+        print("--- Fase 2: Parser ---")
+        parser = Parser(lexer.tokens)
+        ast = parser.parse_program()
+        if parser.errors == 0:
+            print("--- Fase 3: Semántica ---")
+            semantic = SemanticAnalyzer(ast)
+            semantic.analyze()
+            if semantic.errors == 0:
+                print("Compilación Exitosa")
