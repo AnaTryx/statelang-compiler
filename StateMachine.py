@@ -67,3 +67,79 @@ class Lexer:
                     pos = match.end()
                     break
         self.tokens.append(Token('EOF', '', line_num, pos - line_start + 1))
+
+
+# ==========================================
+# FASE 2: ANÁLISIS SINTÁCTICO Y AST[cite: 1, 2]
+# ==========================================
+class Parser:
+    def __init__(self, tokens):
+        self.tokens = tokens
+        self.pos = 0
+        self.errors = 0
+
+    def current(self):
+        return self.tokens[self.pos]
+
+    def consume(self, expected_type):
+        if self.current().type == expected_type:
+            tok = self.current()
+            self.pos += 1
+            return tok
+        else:
+            tok = self.current()
+            print(f"Error sintáctico [línea {tok.line}, columna {tok.column}]: se esperaba '{expected_type}' y se encontró '{tok.value}'")
+            self.errors += 1
+            self.panic_mode_sync() # Recuperación de errores heurística[cite: 1]
+            return None
+
+    def panic_mode_sync(self):
+        # Tokens de sincronización (Modo Pánico)[cite: 1, 2]
+        sync_tokens = ['SEMI', 'RBRACE', 'KW_ESTADO', 'KW_TRANSICION', 'EOF']
+        while self.current().type not in sync_tokens:
+            self.pos += 1
+        if self.current().type == 'SEMI':
+            self.pos += 1 # Consumir el delimitador para realinearse[cite: 1]
+
+    def parse_program(self):
+        ast = []
+        while self.current().type != 'EOF':
+            if self.current().type == 'KW_MAQUINA':
+                ast.append(self.parse_maquina())
+            else:
+                self.pos += 1 # Ignorar otros statements por brevedad en este ejemplo
+        return ast
+
+    def parse_maquina(self):
+        self.consume('KW_MAQUINA')
+        id_node = self.consume('ID')
+        self.consume('LBRACE')
+        items = []
+        while self.current().type in ['KW_ESTADO', 'KW_TRANSICION']:
+            if self.current().type == 'KW_ESTADO':
+                items.append(self.parse_estado())
+            elif self.current().type == 'KW_TRANSICION':
+                items.append(self.parse_transicion())
+        self.consume('RBRACE')
+        return {'tipo': 'maquina', 'id': id_node.value if id_node else '?', 'items': items}
+
+    def parse_estado(self):
+        self.consume('KW_ESTADO')
+        id_node = self.consume('ID')
+        modificador = None
+        if self.current().type in ['KW_INICIAL', 'KW_FINAL']:
+            modificador = self.current().value
+            self.pos += 1
+        self.consume('SEMI')
+        return {'tipo': 'estado', 'id': id_node.value if id_node else '?', 'mod': modificador}
+
+    def parse_transicion(self):
+        self.consume('KW_TRANSICION')
+        origen = self.consume('ID')
+        self.consume('ARROW')
+        destino = self.consume('ID')
+        self.consume('KW_CON')
+        simbolo = self.consume('STRING_LITERAL')
+        self.consume('SEMI')
+        return {'tipo': 'transicion', 'origen': origen.value if origen else '?', 
+                'destino': destino.value if destino else '?', 'simbolo': simbolo.value if simbolo else '?'}
